@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" type="image/png" href="assets/images/dino_logo.png">
+    <title>Dino Run</title>
+    <style>
+        /* Centraliza o jogo na tela e dá uma cor de fundo */
+        body { 
+            display: flex; 
+            flex-direction: column;
+            align-items: center; 
+            justify-content: center; 
+            height: 100vh; 
+            margin: 0; 
+            background-color: #724343;
+            font-family: Arial, sans-serif;
+        }
+        canvas { 
+            background: #fff; 
+            border-bottom: 2px solid #535353; 
+        }
+    </style>
+</head>
+<body>
+    <h1>Dino Game</h1>
+    <canvas id="jogo" width="800" height="200"></canvas>
+
+    <script src="js/player.js"></script>
+    <script src="js/obstacles.js"></script>
+    <script src="js/game.js"></script>
+</body>
+</html>
