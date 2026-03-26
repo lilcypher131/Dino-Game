@@ -1,7 +1,11 @@
 const canvas = document.getElementById('jogo');
 const ctx = canvas.getContext('2d');
 
-// --- 1. CONFIGURAÇÕES E ASSETS ---
+// --- Referências ao HTML ---
+const menuInicial = document.getElementById('menu-inicial');
+const btnPlay = document.getElementById('btn-play');
+const telaVitoria = document.getElementById('tela-vitoria');
+
 const assets = {
     fundo: 'assets/images/fundo.jpg',
     chao: 'assets/images/chao.jpg',
@@ -10,29 +14,56 @@ const assets = {
     dinoMorto: 'assets/images/dino_morto.png',
     dinoArma1: 'assets/images/dino_arma1.png',
     dinoArma2: 'assets/images/dino_arma2.png',
-    cactusP: 'assets/images/cactus_p.png',
-    cactusG: 'assets/images/cactus_g.png',
-    cactusL: 'assets/images/cactus_l.png',
+    cactusP: 'assets/images/cacto-p.png',
+    cactusG: 'assets/images/cacto-g.png',
+    cactusL: 'assets/images/cacto-l.png',
     boss: 'assets/images/boss_spritesheet.png',
     fireball: 'assets/images/fireball.png',
     bullet: 'assets/images/bullet.png'
 };
 
+/*     // --- 1. CONFIGURAÇÕES E ASSETS ---
+    const assets = {
+        
+        // ... (Mantenha seus assets originais aqui) ...
+        fundo: 'assets/images/fundo.jpg',
+        chao: 'assets/images/chao.jpg',
+        dino1: 'assets/images/dino1.png',
+        dino2: 'assets/images/dino2.png',
+        dinoMorto: 'assets/images/dino_morto.png',
+        dinoArma1: 'assets/images/dino_arma1.png',
+        dinoArma2: 'assets/images/dino_arma2.png',
+        cactusP: 'assets/images/cacto-p.png',
+        cactusG: 'assets/images/cacto-g.png',
+        cactusL: 'assets/images/cacto-l.png',
+        boss: 'assets/images/boss_spritesheet.png',
+        fireball: 'assets/images/fireball.jpg',
+        bullet: 'assets/images/bullet.png'
+    };
+ */
 const images = {};
 let loadedCount = 0;
 const totalAssets = Object.keys(assets).length;
 
-// Carregar todas as imagens antes de iniciar
+// Pre-carregamento
 for (let key in assets) {
     images[key] = new Image();
     images[key].src = assets[key];
     images[key].onload = () => {
         loadedCount++;
-        if (loadedCount === totalAssets) loop(); 
+        // O jogo NÃO começa automaticamente mais. Espera o carregamento e o clique.
+        if (loadedCount === totalAssets) {
+            btnPlay.innerHTML = '<img src="assets/images/botaozao.png" alt="Play" id="img-btn-play">';
+        }
     };
 }
 
+// Mostra "Carregando..." enquanto as imagens não baixam
+btnPlay.textContent = "Carregando...";
+
 // --- 2. ESTADO DO JOGO ---
+let gameRodando = false; // NOVA: Controla se o loop de update deve rodar
+let vitoria = false;     // NOVA: Controla se o jogador venceu
 let score = 0;
 let gameSpeed = 6;
 let chaoX = 0;
@@ -48,6 +79,7 @@ let fireballTimer = 0;
 const keys = {};
 
 // --- 3. OBJETOS ---
+// (Mantenha os objetos dino e cactus iguais)
 const dino = {
     x: 50, y: 140, w: 40, h: 40,
     hOriginal: 40, hAbaixado: 25,
@@ -58,18 +90,37 @@ const dino = {
     frame: 0, animTimer: 0
 };
 
-const cactus = { x: 800, y: 140, w: 20, h: 40, img: null }; // img será definida no update
+const cactus = { x: 800, y: 130, w: 40, h: 60, img: null };
 
+// Atualização do Objeto Boss para suportar a derrota
 const boss = {
     x: 650, y: 50, w: 130, h: 140, dy: 2,
     spriteW: 89, spriteH: 96, frameX: 0, frameY: 0,
-    animState: 'aparecendo', animTimer: 0, animSpeed: 8
+    animState: 'aparecendo', animTimer: 0, animSpeed: 8,
+    // NOVAS propriedades para a animação de derrota
+    derrotado: false,
+    vxDerrota: 5 // Velocidade com que ele vai para a direita
 };
 
-// --- 4. CONTROLES ---
+// --- 4. CONTROLES E EVENTOS ---
+
+// Evento do Botão Play
+btnPlay.addEventListener('click', iniciarJogo);
+
+function iniciarJogo() {
+    if (loadedCount < totalAssets) return; // Não deixa começar sem imagens
+
+    menuInicial.classList.add('escondido'); // Esconde o menu com CSS
+    gameRodando = true;
+    dino.vivo = true;
+    vitoria = false;
+    // resetGame(); // Se você quiser resetar o score ao clicar play
+    requestAnimationFrame(loop); // Inicia o loop
+}
+
 window.addEventListener('keydown', e => {
     keys[e.code] = true;
-    if (e.code === 'KeyK' && dino.temArma && dino.vivo) {
+    if (e.code === 'KeyK' && dino.temArma && dino.vivo && gameRodando) {
         balasDino.push({ x: dino.x + dino.w, y: dino.y + 15, w: 15, h: 5, speed: 10 });
     }
 });
@@ -81,7 +132,7 @@ function checkColisao(r1, r2) {
 }
 
 function update() {
-    if (!dino.vivo) return;
+    if (!dino.vivo || !gameRodando || vitoria) return;
 
     // Cenário Infinito
     fundoX -= 2;
@@ -89,6 +140,7 @@ function update() {
     chaoX -= gameSpeed;
     if (chaoX <= -800) chaoX = 0;
 
+    // ... (Mantenha toda a lógica de movimento do Dino e Cactos igual) ...
     // Movimentação Dino
     if (keys['KeyS'] || keys['ArrowDown']) {
         dino.h = dino.hAbaixado;
@@ -131,60 +183,88 @@ function update() {
         cactus.x = 800;
         score++;
         cactosPassados++;
-        if (cactosPassados >= 2) { bossAtivo = true; dino.temArma = true; }
+        // Trigger do Boss
+        if (cactosPassados >= 5) { // Aumentei para 5 para dar tempo de jogar
+            bossAtivo = true; 
+            dino.temArma = true; 
+            cactus.x = -100; // Remove o cacto da tela durante o boss
+        }
         
-        // Sorteio de novo cacto
-        let r = Math.random();
-        if (r < 0.33) { cactus.w = 20; cactus.h = 40; cactus.y = 140; cactus.img = images.cactusP; }
-        else if (r < 0.66) { cactus.w = 20; cactus.h = 60; cactus.y = 120; cactus.img = images.cactusG; }
-        else { cactus.w = 50; cactus.h = 40; cactus.y = 140; cactus.img = images.cactusL; }
+        // Sorteio de novo cacto (só se o boss não estiver ativo)
+        if (!bossAtivo) {
+            let r = Math.random();
+            if (r < 0.33) { 
+                cactus.w = 40; cactus.h = 40; cactus.y = 150; cactus.img = images.cactusP; 
+            }
+            else if (r < 0.66) {
+                cactus.w = 40; cactus.h = 60; cactus.y = 130; cactus.img = images.cactusG;
+            }
+            else {
+                cactus.w = 60; cactus.h = 60; cactus.y = 130; cactus.img = images.cactusL;
+            }
+        }
     } else if (!cactus.img) {
-        cactus.img = images.cactusP; // Inicializador
+        cactus.img = images.cactusG; // Inicializador
     }
 
     if (checkColisao(dino, cactus)) dino.vivo = false;
 
-    // Lógica do Boss
+    // LÓGICA DO BOSS (Modificada para derrota)
     if (bossAtivo) {
-        boss.y += boss.dy;
-        if (boss.y < 20 || boss.y > 80) boss.dy *= -1;
+        
+        if (!boss.derrotado) {
+            // Lógica de Luta Normal
+            boss.y += boss.dy;
+            if (boss.y < 20 || boss.y > 80) boss.dy *= -1;
 
-        boss.animTimer++;
-        if (boss.animTimer >= boss.animSpeed) {
-            boss.animTimer = 0;
-            boss.frameX++;
-            if (boss.frameX > 2) { 
-                boss.frameX = 0; 
-                if (boss.animState === 'aparecendo') {
-                    boss.frameY++;
-                    if (boss.frameY > 2) { boss.animState = 'luta'; boss.frameY = 2; }
+            // ... (Mantenha a animação e ataques do boss igual) ...
+            boss.animTimer++;
+            if (boss.animTimer >= boss.animSpeed) {
+                boss.animTimer = 0;
+                boss.frameX++;
+                if (boss.frameX > 2) { 
+                    boss.frameX = 0; 
+                    if (boss.animState === 'aparecendo') {
+                        boss.frameY++;
+                        if (boss.frameY > 2) { boss.animState = 'luta'; boss.frameY = 2; }
+                    }
                 }
             }
-        }
-
-        // Ataques Boss
-        fireballTimer++;
-        if (fireballTimer > 60) {
-            fireballs.push({ x: boss.x, y: 70 + Math.random() * 80, w: 30, h: 20, speed: gameSpeed + 2 });
-            fireballTimer = 0;
-        }
-
-        // Colisões Balas -> Boss
-        balasDino = balasDino.filter(b => {
-            b.x += b.speed;
-            if (checkColisao(b, boss)) {
-                bossVida -= 5;
-                return false;
+            // Ataques Boss
+            fireballTimer++;
+            if (fireballTimer > 30) {
+                fireballs.push({ x: boss.x, y: 70 + Math.random() * 80, w: 30, h: 20, speed: gameSpeed + 2 });
+                fireballTimer = 0;
             }
-            return b.x < 800;
-        });
 
-        if (bossVida <= 0) {
-            alert("VOCÊ VENCEU!");
-            location.reload();
+            // Colisões Balas -> Boss
+            balasDino = balasDino.filter(b => {
+                b.x += b.speed;
+                if (checkColisao(b, boss)) {
+                    bossVida -= 1; // Aumentei o dano para testar mais rápido
+                    if (bossVida <= 0) {
+                        bossVida = 0;
+                        iniciarDerrotaBoss(); // NOVA FUNÇÃO
+                    }
+                    return false; // Remove a bala
+                }
+                return b.x < 800;
+            });
+
+        } else {
+            // Lógica de ANIMAÇÃO DE DERROTA
+            boss.x += boss.vxDerrota; // Move para a direita rapidamente
+            boss.y += 5; // Dá um efeito de "caída"
+            
+            // Se saiu da tela, ativa a tela preta de vitória
+            if (boss.x > 850) {
+                bossAtivo = false; // Para de desenhar o boss
+                finalizarVitoria();  // NOVA FUNÇÃO
+            }
         }
     }
 
+    // ... (Mantenha a lógica de fireballs igual) ...
     // Fireballs
     fireballs = fireballs.filter(f => {
         f.x -= f.speed;
@@ -193,15 +273,32 @@ function update() {
     });
 }
 
+// --- NOVAS FUNÇÕES DE DESFECHO ---
+
+function iniciarDerrotaBoss() {
+    boss.derrotado = true;
+    fireballs = []; // Limpa os ataques da tela
+    balasDino = [];
+    gameSpeed = 0; // Para o cenário
+}
+
+function finalizarVitoria() {
+    vitoria = true;
+    gameRodando = false;
+    telaVitoria.style.display = 'flex'; // Mostra a tela preta com CSS
+}
+
+// ... (Mantenha as funções draw() e loop() quase iguais) ...
+
 // --- 6. RENDERIZAÇÃO ---
 function draw() {
     ctx.clearRect(0, 0, 800, 200);
 
-    // Desenha Fundo (Duplo para loop)
+    // Desenha Fundo
     ctx.drawImage(images.fundo, fundoX, 0, 800, 200);
     ctx.drawImage(images.fundo, fundoX + 800, 0, 800, 200);
 
-    // Desenha Chão (Duplo para loop)
+    // Desenha Chão
     ctx.drawImage(images.chao, chaoX, 175, 800, 25);
     ctx.drawImage(images.chao, chaoX + 800, 175, 800, 25);
 
@@ -212,18 +309,20 @@ function draw() {
     else imgD = dino.frame === 0 ? images.dino1 : images.dino2;
     ctx.drawImage(imgD, dino.x, dino.y, dino.w, dino.h);
 
-    // Obstáculo
-    if (cactus.img) ctx.drawImage(cactus.img, cactus.x, cactus.y, cactus.w, cactus.h);
+    // Obstáculo (só desenha se o boss não estiver ativo)
+    if (cactus.img && !bossAtivo) ctx.drawImage(cactus.img, cactus.x, cactus.y, cactus.w, cactus.h);
 
     // Boss
     if (bossAtivo) {
         ctx.drawImage(images.boss, boss.frameX * boss.spriteW, boss.frameY * boss.spriteH, boss.spriteW, boss.spriteH, boss.x, boss.y, boss.w, boss.h);
         
-        // Barra de Vida
-        ctx.fillStyle = "red";
-        ctx.fillRect(640, 10, (bossVida/bossVidaMax)*150, 10);
-        ctx.strokeStyle = "white";
-        ctx.strokeRect(640, 10, 150, 10);
+        // Barra de Vida (só desenha se não estiver na animação de derrota)
+        if (!boss.derrotado) {
+            ctx.fillStyle = "red";
+            ctx.fillRect(640, 10, (bossVida/bossVidaMax)*150, 10);
+            ctx.strokeStyle = "white";
+            ctx.strokeRect(640, 10, 150, 10);
+        }
     }
 
     // Projéteis
@@ -231,20 +330,28 @@ function draw() {
     fireballs.forEach(f => ctx.drawImage(images.fireball, f.x, f.y, f.w, f.h));
 
     // UI
-    //ctx.fillStyle = "white";
-    //ctx.font = "bold 20px Arial";
-    //ctx.fillText(`Pontos: ${score}`, 680, 40);
+    ctx.fillStyle = "#535353"; // Cor cinza padrão do dino
+    ctx.font = "bold 20px 'Courier New'";
+    ctx.fillText(`Pontos: ${score}`, 650, 40);
 }
 
 function loop() {
-    update();
-    draw();
-    if (dino.vivo) {
-        requestAnimationFrame(loop);
-    } else {
-        setTimeout(() => {
-            alert("Game Over! Score: " + score);
-            location.reload();
-        }, 100);
+    // Só roda o update se o jogo estiver ativo e não estiver na tela de vitória
+    if (gameRodando && !vitoria) {
+        update();
+        draw();
+        
+        if (dino.vivo) {
+            requestAnimationFrame(loop);
+        } else {
+            // Game Over
+            setTimeout(() => {
+                alert("Game Over! Score: " + score);
+                location.reload(); // Simplificado para recomeçar
+            }, 100);
+        }
+    } else if (vitoria) {
+        // Se venceu, faz um último draw para o boss sumir, e para o loop.
+        draw(); 
     }
 }
